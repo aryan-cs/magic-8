@@ -11,15 +11,7 @@ import {
   Decal
 } from '@react-three/drei';
 import { ArrowUp } from 'lucide-react';
-
-// --- CONSTANTS ---
-const ANSWERS = [
-  "Yes", "No", "Maybe", 
-  "It is certain", "Outlook good", 
-  "Ask again later", "Concentrate and ask again",
-  "Don't count on it", "My reply is no", 
-  "Very doubtful"
-];
+import { askPolymarket } from './actions'; // Import the Server Action
 
 const BALL_COLOR = "#0a0a0a"; 
 
@@ -33,20 +25,19 @@ function createDecalTexture(text: string): THREE.CanvasTexture {
 
   if (!ctx) return new THREE.CanvasTexture(canvas);
 
-  // 1. Draw White Circle Background
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
   ctx.fill();
 
-  // 2. Text Configuration
   ctx.fillStyle = '#000000cc'; 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  const isNumber = text === "8";
+  const isNumber = text === "8" || text === "";
   
   if (isNumber) {
+    // Large font for "8" or the "..." loading state
     ctx.font = 'bold 750px Inter, sans-serif';
     ctx.fillText(text, size / 2, size / 2 + 60); 
   } else {
@@ -113,8 +104,7 @@ function MagicBall({ isShaking, textToDisplay }: MagicBallProps) {
   const isFreeSpinning = useRef(false);
   const angularVelocity = useRef({ x: 0, y: 0 }); 
 
-  // -- REUSABLE OBJECTS (Optimization) --
-  // We use a constant target quaternion (Identity = 0,0,0 rotation)
+  // -- REUSABLE OBJECTS --
   const targetQuaternion = useRef(new THREE.Quaternion()); 
 
   const [fontLoaded, setFontLoaded] = useState(false);
@@ -189,7 +179,6 @@ function MagicBall({ isShaking, textToDisplay }: MagicBallProps) {
   useFrame((state, delta) => {
     if (!meshRef.current) return;
 
-    // PRIORITY 1: SHAKING
     if (isShaking) {
       const shakeRot = 40; 
       const shakePos = 0.5; 
@@ -209,7 +198,6 @@ function MagicBall({ isShaking, textToDisplay }: MagicBallProps) {
 
     if (isDragging.current) return;
 
-    // PRIORITY 3: FREE SPINNING
     if (isFreeSpinning.current) {
         meshRef.current.rotation.x += angularVelocity.current.x;
         meshRef.current.rotation.y += angularVelocity.current.y;
@@ -224,21 +212,15 @@ function MagicBall({ isShaking, textToDisplay }: MagicBallProps) {
         return;
     }
 
-    // PRIORITY 4: RECENTERING (Updated to use SLERP)
     if (isRecentering.current) {
       const dampSpeed = 5;
 
-      // 1. Move Position to 0 (Linear interpolation is fine for position)
       meshRef.current.position.x = THREE.MathUtils.lerp(meshRef.current.position.x, 0, delta * dampSpeed);
       meshRef.current.position.y = THREE.MathUtils.lerp(meshRef.current.position.y, 0, delta * dampSpeed);
       meshRef.current.position.z = THREE.MathUtils.lerp(meshRef.current.position.z, 0, delta * dampSpeed);
 
-      // 2. Rotate to Identity (0,0,0) using SLERP (Shortest Path)
-      // SLERP handles "winding" numbers automatically.
       meshRef.current.quaternion.slerp(targetQuaternion.current, delta * dampSpeed);
 
-      // 3. Check if stopped
-      // We check the angle between current rotation and target (Identity)
       const angleToTarget = meshRef.current.quaternion.angleTo(targetQuaternion.current);
       
       if (angleToTarget < 0.01) {
@@ -330,18 +312,33 @@ export default function MagicEightBallPage() {
   const [question, setQuestion] = useState("");
   const [displayText, setDisplayText] = useState("8");
   const [isShaking, setIsShaking] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
 
-  const handleAsk = (e: React.FormEvent) => {
+  const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!question.trim() || isShaking) return;
+    if (!question.trim() || isShaking || isLoading) return;
 
+    // 1. Start UI Animation
     setIsShaking(true);
+    setIsLoading(true);
     
-    setTimeout(() => {
-      const randomAnswer = ANSWERS[Math.floor(Math.random() * ANSWERS.length)];
-      setDisplayText(randomAnswer);
-      setIsShaking(false);
-    }, 1200);
+    // Set a "Thinking" state on the ball while we fetch
+    // setDisplayText("8");
+
+    // 2. Fetch Answer (Server Action)
+    // We intentionally don't await immediately so the ball starts shaking first
+    const answerPromise = askPolymarket(question);
+    
+    // Ensure shake lasts at least 1.5s for effect, even if API is instant
+    const minTimePromise = new Promise(resolve => setTimeout(resolve, 1500));
+
+    // Wait for both
+    const [answer] = await Promise.all([answerPromise, minTimePromise]);
+
+    // 3. Reveal
+    setDisplayText(answer);
+    setIsShaking(false);
+    setIsLoading(false);
   };
 
   return (
@@ -373,15 +370,20 @@ export default function MagicEightBallPage() {
             onChange={(e) => setQuestion(e.target.value)}
             placeholder="Ask the magic 8 ball anything..."
             className="flex-1 bg-transparent px-6 py-4 text-lg outline-none placeholder:text-gray-500 text-gray-900 font-medium"
-            disabled={isShaking}
+            disabled={isShaking || isLoading}
             style={{ fontFamily: 'inherit' }}
           />
           <button
             type="submit"
-            disabled={isShaking || !question.trim()}
+            disabled={isShaking || isLoading || !question.trim()}
             className="bg-black text-white p-4 rounded-full hover:bg-gray-800 disabled:opacity-50 disabled:hover:bg-black transition-all active:scale-95 flex items-center justify-center shadow-lg cursor-pointer pointer-events-auto"
           >
-            <ArrowUp size={24} strokeWidth={2.5}/>
+            {/* Show simple loading spinner or Arrow */}
+            {isLoading ? (
+               <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            ) : (
+               <ArrowUp size={24} strokeWidth={2.5}/>
+            )}
           </button>
         </form>
       </div>
