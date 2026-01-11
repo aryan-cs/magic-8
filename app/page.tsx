@@ -18,8 +18,12 @@ import {
   ExternalLink,
   TrendingUp,
   Search,
+  Check,
+  Download,
+  Copy,
 } from "lucide-react";
 import { askPolymarket, ReportData } from "./actions";
+import { generateShareImage } from "@/utils/generateShareImage";
 
 const POLY_BLUE = "#2E5CFF";
 const BALL_COLOR = "#0a0a0a";
@@ -103,6 +107,7 @@ function MagicBall({ isShaking, textToDisplay }: MagicBallProps) {
       .load('700 100px "GoogleSans"')
       .then(() => setFontLoaded(true));
   }, []);
+
   const decalTexture = useMemo(
     () => createDecalTexture(textToDisplay),
     [textToDisplay, fontLoaded]
@@ -253,6 +258,10 @@ export default function MagicEightBallPage() {
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [reportData, setReportData] = useState<ReportData | null>(null);
 
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [shareImageBlob, setShareImageBlob] = useState<string | null>(null);
+  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
+
   const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!question.trim() || isShaking || isLoading) return;
@@ -261,6 +270,7 @@ export default function MagicEightBallPage() {
     setIsShaking(true);
     setIsLoading(true);
     setReportData(null);
+    setShareImageBlob(null);
 
     const reportPromise = askPolymarket(question);
     const minTimePromise = new Promise((resolve) => setTimeout(resolve, 1500));
@@ -273,7 +283,38 @@ export default function MagicEightBallPage() {
     setShowActions(true);
   };
 
-  const hasMarkets = (reportData?.markets?.length || 0) > 0;
+  const handleShare = async () => {
+    if (!reportData || isGeneratingImage) return;
+    setIsGeneratingImage(true);
+
+    try {
+      const canvas = document.querySelector(
+        "#canvas-container canvas"
+      ) as HTMLCanvasElement;
+
+      if (canvas) {
+        const blob = await generateShareImage(canvas, reportData);
+
+        if (blob) {
+          try {
+            await navigator.clipboard.write([
+              new ClipboardItem({ "image/png": blob }),
+            ]);
+          } catch (e) {
+            console.warn("Clipboard write failed", e);
+          }
+
+          const url = URL.createObjectURL(blob);
+          setShareImageBlob(url);
+          setIsShareModalOpen(true);
+        }
+      }
+    } catch (e) {
+      console.error("Share generation failed", e);
+    } finally {
+      setIsGeneratingImage(false);
+    }
+  };
 
   return (
     <div
@@ -315,11 +356,15 @@ export default function MagicEightBallPage() {
           background-color: rgba(0, 0, 0, 0.3);
         }
       `}</style>
-      <div className="absolute inset-0 z-0">
-        <Canvas shadows dpr={[1, 2]}>
+
+      {/* Canvas Container */}
+      <div id="canvas-container" className="absolute inset-0 z-0">
+        <Canvas shadows dpr={[1, 2]} gl={{ preserveDrawingBuffer: true }}>
           <Scene isShaking={isShaking} textToDisplay={displayText} />
         </Canvas>
       </div>
+
+      {/* Report Modal Backdrop */}
       <div
         className={`fixed inset-0 bg-black/60 backdrop-blur-sm z-40 transition-opacity duration-500 ${
           isReportOpen
@@ -328,6 +373,8 @@ export default function MagicEightBallPage() {
         }`}
         onClick={() => setIsReportOpen(false)}
       />
+
+      {/* Report Modal */}
       <div
         className={`fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-[2.5rem] shadow-2xl z-50 transition-all duration-500 cubic-bezier(0.32, 0.72, 0, 1) flex flex-col overflow-hidden ${
           isReportOpen
@@ -348,7 +395,7 @@ export default function MagicEightBallPage() {
           </button>
         </div>
 
-        <div className="flex-1 p-8 overflow-y-auto flex flex-col gap-8 mb-4 mr-1 thin-scrollbar">
+        <div className="flex-1 p-8 overflow-y-auto flex flex-col gap-8 mr-1 thin-scrollbar">
           {reportData ? (
             <>
               <div className="grid grid-cols-3 gap-6">
@@ -509,6 +556,57 @@ export default function MagicEightBallPage() {
           )}
         </div>
       </div>
+
+      {/* Share Preview Modal */}
+      {isShareModalOpen && shareImageBlob && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/80 backdrop-blur-sm"
+            onClick={() => setIsShareModalOpen(false)}
+          />
+          <div className="relative bg-white rounded-2xl overflow-hidden shadow-2xl max-w-3xl w-full flex flex-col animate-in fade-in zoom-in duration-300">
+            <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+              <h3 className="font-bold text-lg text-gray-800 flex items-center gap-2">
+                <Check size={20} className="text-green-500" />
+                Copied to clipboard!
+              </h3>
+              <button
+                onClick={() => setIsShareModalOpen(false)}
+                className="p-2 hover:bg-gray-200 rounded-full transition-colors cursor-pointer"
+              >
+                <X size={20} className="text-gray-500" />
+              </button>
+            </div>
+
+            <div className="p-8 bg-gray-100 flex justify-center">
+              <img
+                src={shareImageBlob}
+                alt="Share Preview"
+                className="rounded-lg shadow-lg max-h-[60vh] object-contain border border-gray-200"
+              />
+            </div>
+
+            <div className="p-4 bg-white border-t border-gray-100 flex justify-end gap-3">
+              {/* <button
+                onClick={() => setIsShareModalOpen(false)}
+                className="px-4 py-2 text-gray-600 font-medium hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+              >
+                Close
+              </button> */}
+              <a
+                href={shareImageBlob}
+                download={`polymarket-8ball-${Date.now()}.png`}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                <Download size={18} />
+                Download PNG
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Action Bar */}
       <div className="absolute bottom-12 left-0 right-0 z-10 flex flex-col items-center justify-end pointer-events-none px-4 gap-4">
         <div className="flex items-center gap-3 relative z-0">
           <div
@@ -531,7 +629,6 @@ export default function MagicEightBallPage() {
                 className="flex items-center justify-start h-15 w-15 group-hover:w-[190px] bg-white rounded-full shadow-xl transition-all duration-700 ease-out overflow-hidden cursor-pointer"
                 style={{
                   backgroundColor: POLY_BLUE,
-
                   fontFamily: '"OpenSauce", sans-serif',
                 }}
               >
@@ -539,7 +636,6 @@ export default function MagicEightBallPage() {
                   className="flex items-center justify-start h-15 w-15 group-hover:w-[190px] bg-white rounded-full shadow-xl pointer-events-auto transition-all duration-700 ease-out overflow-hidden cursor-pointer"
                   style={{
                     backgroundColor: POLY_BLUE,
-
                     fontFamily: '"OpenSauce", sans-serif',
                   }}
                 >
@@ -573,7 +669,6 @@ export default function MagicEightBallPage() {
                 className="flex items-center justify-start h-15 w-15 group-hover:w-[185px] bg-white text-black border border-gray-200 rounded-full shadow-xl pointer-events-auto transition-all duration-700 ease-out overflow-hidden cursor-pointer"
                 style={{
                   fontFamily: '"GoogleSans", sans-serif',
-
                   fontWeight: 500,
                 }}
               >
@@ -598,16 +693,21 @@ export default function MagicEightBallPage() {
           >
             <div className="group relative">
               <button
+                onClick={handleShare}
+                disabled={isGeneratingImage}
                 className="flex items-center justify-start h-15 w-15 group-hover:w-[135px] bg-white text-black border border-gray-200 rounded-full shadow-xl pointer-events-auto transition-all duration-700 ease-out overflow-hidden cursor-pointer"
                 style={{
                   fontFamily: '"GoogleSans", sans-serif',
-
                   fontWeight: 500,
                 }}
               >
                 <div className="absolute left-0 w-15 h-15 flex items-center justify-center flex-shrink-0">
                   <div className="w-10 h-10 relative overflow-hidden flex items-center justify-center">
-                    <Share className="transform scale-[1.2]" />
+                    {isGeneratingImage ? (
+                      <div className="w-5 h-5 border-2 border-gray-300 border-t-blue-600 rounded-full animate-spin" />
+                    ) : (
+                      <Share className="transform scale-[1.2]" />
+                    )}
                   </div>
                 </div>
 
