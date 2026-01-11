@@ -23,7 +23,6 @@ import { askPolymarket, ReportData } from "./actions";
 
 const POLY_BLUE = "#2E5CFF";
 const BALL_COLOR = "#0a0a0a";
-const PULL_N_MARKETS = 10;
 
 function createDecalTexture(text: string): THREE.CanvasTexture {
   const size = 1024;
@@ -261,6 +260,7 @@ export default function MagicEightBallPage() {
     setShowActions(false);
     setIsShaking(true);
     setIsLoading(true);
+    setReportData(null);
 
     const reportPromise = askPolymarket(question);
     const minTimePromise = new Promise((resolve) => setTimeout(resolve, 1500));
@@ -272,6 +272,8 @@ export default function MagicEightBallPage() {
     setIsLoading(false);
     setShowActions(true);
   };
+
+  const hasMarkets = (reportData?.markets?.length || 0) > 0;
 
   return (
     <div
@@ -313,13 +315,11 @@ export default function MagicEightBallPage() {
           background-color: rgba(0, 0, 0, 0.3);
         }
       `}</style>
-
       <div className="absolute inset-0 z-0">
         <Canvas shadows dpr={[1, 2]}>
           <Scene isShaking={isShaking} textToDisplay={displayText} />
         </Canvas>
       </div>
-
       <div
         className={`fixed inset-0 bg-black/60 backdrop-blur-sm z-40 transition-opacity duration-500 ${
           isReportOpen
@@ -328,7 +328,6 @@ export default function MagicEightBallPage() {
         }`}
         onClick={() => setIsReportOpen(false)}
       />
-
       <div
         className={`fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white rounded-[2.5rem] shadow-2xl z-50 transition-all duration-500 cubic-bezier(0.32, 0.72, 0, 1) flex flex-col overflow-hidden ${
           isReportOpen
@@ -338,7 +337,7 @@ export default function MagicEightBallPage() {
       >
         <div className="flex items-center justify-between p-6 border-b border-gray-100 bg-gray-50/50">
           <div>
-            <h2 className="text-xl font-bold text-gray-900">Oracle Report</h2>
+            <h2 className="text-xl font-bold text-gray-900">Report</h2>
             <p className="text-sm text-gray-500">{reportData?.date}</p>
           </div>
           <button
@@ -411,35 +410,64 @@ export default function MagicEightBallPage() {
                             />
                           </div>
 
-                          <div className="flex items-center justify-between text-xs text-gray-500 mt-3">
+                          <div className="mt-3">
                             {m.isClosed ? (
-                              <span className="font-bold text-gray-800 bg-gray-200 px-2 py-1 rounded">
+                              <span className="font-bold text-xs text-gray-800 bg-gray-200 px-2 py-1 rounded">
                                 Verdict: {m.winner}
                               </span>
+                            ) : m.options && m.options.length > 0 ? (
+                              <div className="flex flex-col gap-2">
+                                {m.options.map((opt, i) => (
+                                  <div
+                                    key={i}
+                                    className="flex justify-between items-center text-xs"
+                                  >
+                                    <span
+                                      className="font-medium text-gray-700 truncate pr-2"
+                                      style={{ maxWidth: "140px" }}
+                                    >
+                                      {opt.title}
+                                    </span>
+                                    <div className="flex gap-2 flex-shrink-0">
+                                      <span className="bg-green-100 text-green-700 px-2 py-1 rounded font-semibold">
+                                        Yes {opt.yesPrice}
+                                      </span>
+                                      <span className="bg-red-100 text-red-700 px-2 py-1 rounded font-semibold">
+                                        No {opt.noPrice}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
                             ) : (
-                              <div className="flex gap-2">
-                                {m.yesPrice && (
-                                  <span className="bg-green-100 text-green-700 px-2 py-1 rounded font-semibold">
-                                    Yes {m.yesPrice}
-                                  </span>
-                                )}
-                                {m.noPrice && (
-                                  <span className="bg-red-100 text-red-700 px-2 py-1 rounded font-semibold">
-                                    No {m.noPrice}
-                                  </span>
-                                )}
+                              <div className="flex items-center justify-between text-xs text-gray-500">
+                                <div className="flex gap-2">
+                                  {m.yesPrice && (
+                                    <span className="bg-green-100 text-green-700 px-2 py-1 rounded font-semibold">
+                                      {m.yesPrice}
+                                    </span>
+                                  )}
+                                  {m.noPrice && (
+                                    <span className="bg-red-100 text-red-700 px-2 py-1 rounded font-semibold">
+                                      {m.noPrice}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="text-green-600 font-semibold">
+                                  {m.status}
+                                </span>
                               </div>
                             )}
 
-                            <span
-                              className={
-                                m.isClosed
-                                  ? "text-gray-400"
-                                  : "text-green-600 font-semibold"
-                              }
-                            >
-                              {m.status}
-                            </span>
+                            {!m.isClosed &&
+                              m.options &&
+                              m.options.length > 0 && (
+                                <div className="text-right mt-2">
+                                  <span className="text-xs text-green-600 font-semibold">
+                                    {m.status}
+                                  </span>
+                                </div>
+                              )}
                           </div>
                         </a>
                       ))}
@@ -481,7 +509,6 @@ export default function MagicEightBallPage() {
           )}
         </div>
       </div>
-
       <div className="absolute bottom-12 left-0 right-0 z-10 flex flex-col items-center justify-end pointer-events-none px-4 gap-4">
         <div className="flex items-center gap-3 relative z-0">
           <div
@@ -504,6 +531,7 @@ export default function MagicEightBallPage() {
                 className="flex items-center justify-start h-15 w-15 group-hover:w-[190px] bg-white rounded-full shadow-xl transition-all duration-700 ease-out overflow-hidden cursor-pointer"
                 style={{
                   backgroundColor: POLY_BLUE,
+
                   fontFamily: '"OpenSauce", sans-serif',
                 }}
               >
@@ -511,6 +539,7 @@ export default function MagicEightBallPage() {
                   className="flex items-center justify-start h-15 w-15 group-hover:w-[190px] bg-white rounded-full shadow-xl pointer-events-auto transition-all duration-700 ease-out overflow-hidden cursor-pointer"
                   style={{
                     backgroundColor: POLY_BLUE,
+
                     fontFamily: '"OpenSauce", sans-serif',
                   }}
                 >
@@ -523,6 +552,7 @@ export default function MagicEightBallPage() {
                       />
                     </div>
                   </div>
+
                   <span className="pl-15 text-white text-lg whitespace-nowrap pr-4">
                     Polymarket
                   </span>
@@ -530,6 +560,7 @@ export default function MagicEightBallPage() {
               </a>
             </div>
           </div>
+
           <div
             className={`transition-transform duration-500 cubic-bezier(0.34, 1.56, 0.64, 1) ${
               showActions ? "translate-y-[-5px]" : "translate-y-[130%]"
@@ -542,6 +573,7 @@ export default function MagicEightBallPage() {
                 className="flex items-center justify-start h-15 w-15 group-hover:w-[185px] bg-white text-black border border-gray-200 rounded-full shadow-xl pointer-events-auto transition-all duration-700 ease-out overflow-hidden cursor-pointer"
                 style={{
                   fontFamily: '"GoogleSans", sans-serif',
+
                   fontWeight: 500,
                 }}
               >
@@ -550,12 +582,14 @@ export default function MagicEightBallPage() {
                     <ScrollText className="transform scale-[1.2]" />
                   </div>
                 </div>
+
                 <span className="pl-15 text-lg whitespace-nowrap pr-4">
                   Read Report
                 </span>
               </button>
             </div>
           </div>
+
           <div
             className={`transition-transform duration-500 cubic-bezier(0.34, 1.56, 0.64, 1) ${
               showActions ? "translate-y-[-5px]" : "translate-y-[130%]"
@@ -567,6 +601,7 @@ export default function MagicEightBallPage() {
                 className="flex items-center justify-start h-15 w-15 group-hover:w-[135px] bg-white text-black border border-gray-200 rounded-full shadow-xl pointer-events-auto transition-all duration-700 ease-out overflow-hidden cursor-pointer"
                 style={{
                   fontFamily: '"GoogleSans", sans-serif',
+
                   fontWeight: 500,
                 }}
               >
@@ -575,6 +610,7 @@ export default function MagicEightBallPage() {
                     <Share className="transform scale-[1.2]" />
                   </div>
                 </div>
+
                 <span className="pl-15 text-lg whitespace-nowrap pr-4">
                   Share
                 </span>
@@ -596,29 +632,20 @@ export default function MagicEightBallPage() {
             disabled={isShaking || isLoading}
             style={{ fontFamily: '"GoogleSans", sans-serif', fontWeight: 500 }}
           />
+
           <button
             type="submit"
             disabled={isShaking || isLoading || !question.trim()}
-            className="w-14 h-14 rounded-full flex items-center justify-center transition-all active:scale-95 disabled:opacity-50 disabled:active:scale-100 shadow-[0_4px_8px_rgba(0,0,0,0.4),inset_0_-2px_6px_rgba(0,0,0,0.2),inset_0_2px_6px_rgba(255,255,255,0.9)] relative overflow-hidden group cursor-pointer border border-gray-300"
-            style={{
-              background:
-                "linear-gradient(135deg, #ffffff 0%, #e6e6e6 49%, #8c8c8c 50%, #dcdcdc 51%, #ffffff 100%)",
-            }}
+            className="w-14 h-14 rounded-full flex items-center justify-center transition-all active:scale-95 disabled:opacity-50 disabled:active:scale-100 bg-black hover:bg-gray-800 cursor-pointer shadow-md"
           >
-            <div className="absolute top-0 left-0 w-full h-full opacity-50 bg-[radial-gradient(circle_at_30%_30%,rgba(255,255,255,0.8),transparent_50%)]" />
             {isLoading ? (
-              <div className="w-6 h-6 border-2 border-gray-500 border-t-black rounded-full animate-spin" />
+              <div className="w-6 h-6 border-2 border-white/30 border-t-white rounded-full animate-spin" />
             ) : (
-              <ArrowUp
-                size={26}
-                color="#333333"
-                strokeWidth={3}
-                className="relative z-10"
-              />
+              <ArrowUp size={26} color="white" strokeWidth={3} />
             )}
           </button>
         </form>
-      </div>
+      </div>{" "}
     </div>
   );
 }
